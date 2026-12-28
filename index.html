@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Chronicles of Eldervale</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Eldervale">
+<meta name="theme-color" content="#1c1524">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-180.png">
+<style>
+html, body { margin: 0; height: 100%; background: #1c1524; color: #f3e6c8; font: 18px/1.4 -apple-system, system-ui, sans-serif; overflow: hidden; overscroll-behavior: none; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+canvas { position: fixed; inset: 0; display: block; outline: none; touch-action: none; }
+.full { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; text-align: center; padding: 20px max(24px, env(safe-area-inset-right)) 20px max(24px, env(safe-area-inset-left)); box-sizing: border-box; background: #1c1524; }
+#back { position: fixed; inset: 0; background: #1c1524 center 90% / cover no-repeat; opacity: 0; transition: opacity .5s; }
+#back.on { opacity: 1; }
+#load { background: none; justify-content: flex-end; gap: 10px; padding-bottom: max(26px, env(safe-area-inset-bottom)); }
+#load h1 { position: absolute; top: max(12px, env(safe-area-inset-top)); left: 0; right: 0; }
+#load img { width: min(46vw, 520px); }
+#load p { background: #1c1524e6; border: 1px solid #6b5a40; border-radius: 10px; padding: 7px 14px; max-width: min(620px, 86vw); }
+#load #say { border: 0; padding: 3px 12px; font-size: 15px; }
+#home { background: #1c1524d0; }
+@media (orientation: portrait) { #load img { width: 84vw; } }
+.full[hidden], #new[hidden], #turn { display: none; }
+h1 { margin: 0; color: #f2c14e; font-size: 30px; line-height: 1.15; }
+p { margin: 0; max-width: 460px; }
+#bar { width: min(420px, 74vw); height: 16px; border: 2px solid #8a6a34; border-radius: 10px; overflow: hidden; background: #120d18; }
+#bar i { display: block; height: 100%; width: 0; background: linear-gradient(#f2c14e, #c9812c); transition: width .2s; }
+button { font: 600 18px -apple-system, system-ui, sans-serif; color: #fff4da; background: #8a4f1d; border: 2px solid #f2c14e; border-radius: 12px; padding: 12px 22px; min-height: 48px; }
+button.plain { background: none; border-color: #6b5a40; color: #cbbd9c; font-weight: 400; font-size: 16px; }
+ol { text-align: left; margin: 0; padding-left: 26px; max-width: 460px; } li { margin: 6px 0; } b { color: #ffe08a; }
+#new { position: fixed; z-index: 5; top: max(8px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); white-space: nowrap; box-shadow: 0 4px 16px #000a; }
+#ask { justify-content: flex-start; padding-top: max(14px, env(safe-area-inset-top)); z-index: 6; }
+#ask form { display: flex; gap: 10px; width: min(560px, 100%); }
+#ask input, #lock input { flex: 1; min-width: 0; font: 22px -apple-system, system-ui, sans-serif; padding: 10px 14px; border-radius: 12px; border: 2px solid #f2c14e; background: #f3e6c8; color: #2a1a10; -webkit-user-select: text; user-select: text; }
+#lock { background: #1c1524d0; }
+#lock form { display: flex; gap: 10px; width: min(560px, 100%); }
+#lock .bad { color: #ff9a86; }
+#turn { z-index: 9; }
+#turn svg { width: 90px; height: 90px; }
+/* 600: an open iPhone Duo or an iPad is wide enough upright (ui/Phone.gd upright_ok) */
+@media (orientation: portrait) and (pointer: coarse) and (max-width: 599px) { body.play #turn { display: flex; } }
+</style>
+</head>
+<body>
+<canvas id="canvas" tabindex="0">This browser can't show the game.</canvas>
+<div id="back"></div>
+<div class="full" id="load"><h1><img src="title.webp" alt="Chronicles of Eldervale"></h1><p id="tip" hidden></p><div id="bar"><i></i></div><p id="say">Getting the game ready...</p><button id="again" hidden>Try again</button></div>
+<div class="full" id="home" hidden>
+  <h1>Put the game on your Home Screen</h1>
+  <ol>
+    <li>Tap <b>Share</b>, the square with an arrow pointing up. If you don't see it, tap the <b>&bull;&bull;&bull;</b> button first.</li>
+    <li>Scroll down and tap <b>Add to Home Screen</b>, then <b>Add</b>.</li>
+    <li>Open <b>Eldervale</b> from your Home Screen.</li>
+  </ol>
+  <p>It then fills the whole screen and keeps your hero safe.</p>
+  <button class="plain" id="here">Play in the browser instead</button>
+</div>
+<div class="full" id="lock" hidden>
+  <h1>This game is for the family</h1>
+  <p id="why">Paste the family key to open it. This phone needs it once.</p>
+  <form><input id="key" type="password" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="go" placeholder="Paste the key here"><button type="button" class="plain" id="kpaste">Paste</button><button id="open">Open</button></form>
+  <button class="plain" id="old" hidden>Play the version that is on this phone</button>
+</div>
+<div class="full" id="ask" hidden><form><input id="word" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done"><button type="button" class="plain" id="paste">Paste</button><button>Done</button></form><p id="how" hidden>Hold a finger in the box, then tap Paste.</p></div>
+<button id="new" hidden>A new version is ready. Tap to update</button>
+<div class="full" id="turn"><svg viewBox="0 0 90 90" fill="none" stroke="#f2c14e" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><rect x="10" y="8" width="32" height="56" rx="6"/><rect x="28" y="50" width="56" height="32" rx="6" fill="#1c1524"/><path d="M54 14c12 2 19 10 20 22m0 0l-7-7m7 7l6-8"/></svg><h1>Turn your phone sideways</h1><p>If the picture doesn't turn, swipe down from the top right corner and switch off the lock with the round arrow.</p></div>
+<script>
+'use strict';
+// The page around the game: always starts the newest version, keeps it for playing offline, and plays the sound.
+// version.json (tools/web/make_web.py) names every file by its content, so an update only loads what changed.
+const $ = id => document.getElementById(id);
+const say = t => { $('say').textContent = t; };
+const STORE = 'eldervale-files';
+let V = null, waiting = false;
+
+// Where the game comes from: the branch "phone" of the family's private repository, opened with the family key, and the folder this
+// page is in for as long as the game is public too. The key stays on this phone and goes to api.github.com only, never into an address.
+const HOME = 'https://api.github.com/repos/ItsZanda/eldervale-saves/contents/';
+const myKey = () => { try { return localStorage.aqKey || ''; } catch (e) { return ''; } };
+const clean = k => { k = k.replace(/\s/g, ''); return /^[A-Za-z0-9_]{20,255}$/.test(k) ? k : ''; };
+const family = (path, k, signal) => fetch(HOME + path + '?ref=phone', { cache: 'no-store', signal, headers: { Authorization: 'Bearer ' + k, Accept: 'application/vnd.github.raw+json', 'X-GitHub-Api-Version': '2022-11-28' } });
+const newer = (a, b) => { a = a.split('.'); b = b.split('.'); for (let i = 0; i < 3; i++) if ((+a[i] || 0) !== (+b[i] || 0)) return (+a[i] || 0) > (+b[i] || 0); return false; };
+
+// The newest version. Throws "locked" (no key yet), "key" (GitHub doesn't know it), "repo" (it opens something else) or "offline".
+async function newest(ms, k = myKey()) {
+  const stop = new AbortController(), t = setTimeout(() => stop.abort(), ms);
+  const ask = async (f, from) => { try { const r = await f(); return r.ok ? Object.assign(await r.json(), { from }) : r.status; } catch (e) { return 0; } };
+  const [open, fam] = await Promise.all([ask(() => fetch('version.json?t=' + Date.now(), { cache: 'no-store', signal: stop.signal }), 'open'), k ? ask(() => family('version.json', k, stop.signal), 'family') : null]);
+  clearTimeout(t);
+  if (fam && fam.version && !(open.version && newer(open.version, fam.version))) return fam;
+  if (open.version) return open;
+  throw Error(open !== 404 ? 'offline' : !k ? 'locked' : fam === 401 ? 'key' : fam === 404 ? 'repo' : 'offline');
+}
+const remembered = () => { try { return JSON.parse(localStorage.aqVersion || 'null'); } catch (e) { return null; } };
+
+async function get(name, on) {   // from this phone when it is there, else from the web
+  const store = window.caches ? await caches.open(STORE).catch(() => null) : null;
+  const url = new URL('files/' + name, location.href).href;
+  const had = store && await store.match(url);
+  if (had) { const b = await had.arrayBuffer(); on && on(b.byteLength); return b; }
+  for (let tries = 0; ; tries++) {
+    try {
+      const k = myKey(), fam = k && (((V || remembered() || {}).from === 'family') !== (tries % 2 === 1));   // the other place every second time
+      const r = await (fam ? family('files/' + name, k) : fetch(url));
+      if (!r.ok) throw Error('HTTP ' + r.status);
+      const b = await r.arrayBuffer();
+      if (store) await store.put(url, new Response(b)).catch(() => {});   // a full phone still plays
+      on && on(b.byteLength);
+      return b;
+    } catch (e) { if (tries > 2) throw e; await new Promise(f => setTimeout(f, 800 * (tries + 1))); }
+  }
+}
+async function many(names, on) {
+  const out = []; let i = 0;
+  await Promise.all(Array.from({ length: 6 }, async () => { while (i < names.length) { const n = i++; out[n] = await get(names[n], on); } }));
+  return out;
+}
+
+// ---------- the loading picture ----------
+// A picture of the opening screen (tools/title/make_loading.sh), the holiday one while a holiday is on, and a tip that changes.
+function holiday(v) {   // the one closest to today, like ui/Holiday.gd
+  const d = new Date(), at = s => new Date(s + 'T00:00').getTime(), now = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const on = (v.days || []).filter(h => at(h[1]) <= now && now <= at(h[3])).sort((a, b) => Math.abs(at(a[2]) - now) - Math.abs(at(b[2]) - now));
+  return on.length ? on[0][0] : '';
+}
+let backdrop = '';
+async function picture(v) {
+  try {
+    if (!v || !v.home) return;
+    const h = holiday(v), name = v.home[h] || v.home.none;
+    if (!name || name === backdrop) return;
+    backdrop = name;
+    tips(v, h);
+    const url = URL.createObjectURL(new Blob([await get(name)], { type: 'image/webp' })), im = new Image();
+    im.src = url; await im.decode();
+    $('back').style.backgroundImage = `url(${url})`; $('back').classList.add('on');
+  } catch (e) {}   // a picture is no reason to stop
+}
+let tipping = 0;
+function tips(v, h) {
+  clearInterval(tipping);
+  const l = (v.tips || []).slice().sort(() => Math.random() - 0.5);
+  if (v.tipDay && v.tipDay[h]) l.unshift(v.tipDay[h]);
+  if (!l.length) return;
+  let i = 0;
+  const next = () => { $('tip').textContent = l[i++ % l.length]; $('tip').hidden = false; };
+  next(); tipping = setInterval(next, 6000);
+}
+
+async function start(kept) {
+  $('home').hidden = $('lock').hidden = true; $('load').hidden = false; $('again').hidden = true;
+  document.body.classList.add('play');
+  try {
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+    if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+    const old = remembered();
+    picture(old);
+    try { V = kept === true ? old : await newest(old ? 5000 : 20000); if (old && newer(old.version, V.version)) V = old; }   // one of the two places didn't answer
+    catch (e) { if (e.message !== 'offline') return lock(e.message); V = old; }
+    if (!V) throw Error('offline');
+    await Promise.race([picture(V), new Promise(f => setTimeout(f, 1500))]);   // first the picture, then the big files
+    if (old && old.version !== V.version) say('Updating to version ' + V.version + '...');
+    let got = 0;
+    const on = n => { got += n; $('bar').firstChild.style.width = Math.min(100, got / V.size * 100) + '%'; };
+    const [parts, [js, wasm, snd]] = await Promise.all([many(V.pck, on), many([V.js, V.wasm, V.sounds], on)]);
+    localStorage.aqVersion = JSON.stringify(V);
+    say('Starting...');
+    Sound.load(snd, V);
+    const pck = new Uint8Array(V.pckSize); let at = 0;
+    for (let i = 0; i < parts.length; i++) { pck.set(new Uint8Array(parts[i]), at); at += parts[i].byteLength; parts[i] = null; }
+    await new Promise((ok, no) => { const s = document.createElement('script'); s.src = URL.createObjectURL(new Blob([js], { type: 'text/javascript' })); s.onload = ok; s.onerror = no; document.head.append(s); });
+    const wasmUrl = URL.createObjectURL(new Blob([wasm], { type: 'application/wasm' }));
+    const real = window.fetch;   // the engine asks for "game.wasm": hand it the copy that is already here
+    window.fetch = (u, o) => String(u && u.url || u).endsWith('game.wasm') ? real(wasmUrl) : real(u, o);
+    const engine = new Engine({ canvas: $('canvas'), canvasResizePolicy: 2, executable: 'game', focusCanvas: true, args: ['--audio-driver', 'Dummy'], onExit: () => location.reload(),
+      onPrintError: (...a) => console.error(...a) });
+    await engine.preloadFile(pck.buffer, 'game.pck');
+    await engine.init('game');
+    await engine.start({ args: ['--main-pack', 'game.pck', '--audio-driver', 'Dummy'] });
+    window.fetch = real; URL.revokeObjectURL(wasmUrl);
+    $('load').hidden = true; $('back').remove(); clearInterval(tipping);
+    tidy();
+  } catch (e) {
+    console.error(e);
+    say(e.message === 'offline' || !navigator.onLine ? 'The first start needs the internet. Check your connection and try again.' : 'The game could not load. Try again in a minute.');
+    $('again').hidden = false;
+  }
+}
+// ---------- the family key ----------
+const LOCKED = { key: "GitHub doesn't know this key. Copy the whole key and try again.", repo: "This key can't open the game. Check that it was made for eldervale-saves.", offline: 'No internet right now. Try again when you are online.',
+  empty: 'The box is still empty. Paste the key first.', odd: "That doesn't look like a key. It starts with github_pat_ and is one long word." };
+function lock(why) {
+  document.body.classList.remove('play');
+  $('load').hidden = true; $('lock').hidden = false; $('old').hidden = !remembered();
+  if (LOCKED[why]) { $('why').textContent = LOCKED[why]; $('why').className = 'bad'; }
+}
+$('lock').querySelector('form').onsubmit = async e => {
+  e.preventDefault();
+  const k = clean($('key').value);
+  if (!k) return lock($('key').value.trim() ? 'odd' : 'empty');
+  $('open').disabled = true; $('open').textContent = 'One moment...';
+  try { await newest(20000, k); localStorage.aqKey = k; $('key').value = ''; $('key').blur(); start(); } catch (x) { lock(x.message); }
+  $('open').disabled = false; $('open').textContent = 'Open';
+};
+$('kpaste').onclick = async () => {
+  try { const t = await navigator.clipboard.readText(); if (!t.trim()) throw 0; $('key').value = t.trim(); }
+  catch (e) { $('why').textContent = 'Hold a finger in the box, then tap Paste.'; $('why').className = ''; $('key').focus(); }
+};
+$('old').onclick = () => start(true);
+
+async function tidy() {   // drop files of older versions, then fetch the music for playing offline
+  if (!window.caches) return;
+  const store = await caches.open(STORE), keep = new Set([...V.pck, V.js, V.wasm, V.sounds, ...Object.values(V.music).map(m => m[0]), ...Object.values(V.home || {})]);
+  for (const k of await store.keys()) if (!keep.has(k.url.split('/').pop())) await store.delete(k);
+  for (const m of Object.values(V.music)) await get(m[0]).catch(() => {});
+  for (const h of new Set([holiday(V) || 'none', 'none'])) if (V.home && V.home[h]) await get(V.home[h]).catch(() => {});
+}
+
+// ---------- updates while the game is open ----------
+// The game sets window.aqScreen. On the title it reloads by itself, elsewhere it asks; never during a fight.
+async function look() {
+  if (!V || waiting) return;
+  try { const n = await newest(8000); if (newer(n.version, V.version)) waiting = true; } catch (e) {}
+}
+setInterval(() => {
+  if (!waiting) return;
+  if (window.aqScreen === 'title') { waiting = false; location.reload(); }
+  $('new').hidden = !window.aqScreen || ['battle', 'cutscene', 'start', 'fishing'].includes(window.aqScreen);
+}, 1000);
+$('new').onclick = () => { $('new').textContent = 'Updating...'; setTimeout(() => location.reload(), 600); };
+document.addEventListener('visibilitychange', () => { if (!document.hidden) look(); Sound.wake(); });
+setInterval(() => { if (!document.hidden) look(); }, 15 * 60000);
+
+// ---------- for the game ----------
+window.aqInsets = () => {
+  const d = document.createElement('div');
+  d.style.cssText = 'position:fixed;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)';
+  document.body.append(d);
+  const s = getComputedStyle(d), n = k => parseFloat(s['padding' + k]) || 0;
+  const t = [n('Left'), n('Top'), n('Right'), n('Bottom'), innerHeight].join(',');
+  d.remove();
+  return t;
+};
+window.aqAsk = (hint, text, max, paste) => {   // typing happens in a real text box: the phone's keyboard always opens for it
+  const w = $('word');
+  document.querySelectorAll('.ime').forEach(x => { x.inert = true; });   // the engine's own text box must not take the keyboard away
+  $('paste').hidden = !paste; $('how').hidden = true;
+  w.value = text; w.placeholder = hint; if (max > 0) w.maxLength = max; else w.removeAttribute('maxlength');
+  $('ask').hidden = false; w.focus(); w.select();
+};
+$('paste').onclick = async () => {   // Safari asks with a small Paste bubble; without permission the box works as always
+  try { const t = await navigator.clipboard.readText(); if (!t.trim()) throw 0; $('word').value = t.trim(); }
+  catch (e) { $('how').hidden = false; $('word').focus(); }
+};
+$('ask').firstChild.onsubmit = e => {
+  e.preventDefault(); $('word').blur(); $('ask').hidden = true; scrollTo(0, 0); $('canvas').focus();
+  window.aqAnswer && window.aqAnswer($('word').value);
+};
+const Sound = window.aqSound = {
+  ctx: null, bank: {}, raw: null, idx: {}, V: null, beds: {}, want: {}, vol: { music: 0, amb: 0 },
+  load(buf, v) { this.raw = buf; this.idx = v.soundIndex; this.V = v; },
+  has(n) { return n in this.idx; },
+  wake() {   // sound may only start inside a tap
+    if (!this.ctx) {
+      if (!this.V) return;
+      try { if (navigator.audioSession) navigator.audioSession.type = 'ambient'; } catch (e) {}
+      this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+    if (document.hidden) this.ctx.suspend(); else if (this.ctx.state !== 'running') this.ctx.resume().catch(() => {});
+    for (const k in this.want) this.bed(k, this.want[k]);
+  },
+  sfx(n, gain, pitch) {
+    const c = this.ctx, at = this.idx[n];
+    if (!c || c.state !== 'running' || !at) return;
+    const go = b => { const s = c.createBufferSource(), g = c.createGain(); s.buffer = b; s.playbackRate.value = pitch; g.gain.value = gain; s.connect(g).connect(c.destination); s.onended = () => { s.disconnect(); g.disconnect(); }; s.start(); };
+    if (this.bank[n]) return go(this.bank[n]);
+    c.decodeAudioData(this.raw.slice(at[0], at[0] + at[1]), b => { this.bank[n] = b; go(b); }, () => {});
+  },
+  async bed(kind, name) {   // music and ambience: one looping track each, faded over
+    this.want[kind] = name;
+    const c = this.ctx, now = this.beds[kind];
+    if (!c || (now && now.name === name)) return;
+    const mine = this.beds[kind] = { name };
+    if (now && now.g) { now.g.gain.setTargetAtTime(0, c.currentTime, .3); setTimeout(() => { now.s.stop(); now.s.disconnect(); now.g.disconnect(); }, 1500); }
+    const m = this.V.music[kind + '/' + name];
+    if (!m) return;
+    try {
+      const b = await new Promise(async (ok, no) => { try { c.decodeAudioData(await get(m[0]), ok, no); } catch (e) { no(e); } });
+      if (this.beds[kind] !== mine) return;
+      const s = mine.s = c.createBufferSource(), g = mine.g = c.createGain();
+      s.buffer = b; s.loop = true; s.loopStart = .06; s.loopEnd = .06 + m[1];   // the file repeats its first moments at the end, so the loop has no gap
+      g.gain.value = 0; s.connect(g).connect(c.destination); s.start(0, .06);
+      g.gain.setTargetAtTime(this.vol[kind], c.currentTime, .3);
+    } catch (e) { if (this.beds[kind] === mine) delete this.beds[kind]; }
+  },
+  volume(kind, v) { this.vol[kind] = v; const b = this.beds[kind]; if (b && b.g) b.g.gain.setTargetAtTime(v, this.ctx.currentTime, .1); }
+};
+for (const e of ['touchend', 'click', 'keydown']) addEventListener(e, () => Sound.wake(), { capture: true, passive: true });
+for (const e of ['gesturestart', 'dblclick', 'contextmenu']) addEventListener(e, x => x.preventDefault(), { passive: false });
+
+// ---------- first visit ----------
+$('again').onclick = () => location.reload();
+$('here').onclick = () => start();
+const iphone = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+if (iphone && !navigator.standalone && !matchMedia('(display-mode: standalone)').matches) { $('load').hidden = true; $('home').hidden = false; newest(20000).then(picture).catch(() => {}); } else start();
+</script>
+</body>
+</html>
