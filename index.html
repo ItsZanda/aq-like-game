@@ -184,7 +184,7 @@ async function start(kept) {
     await engine.start({ args: ['--main-pack', 'game.pck', '--audio-driver', 'Dummy'] });
     window.fetch = real; URL.revokeObjectURL(wasmUrl);
     $('load').hidden = true; $('back').remove(); clearInterval(tipping);
-    tidy();
+    Sound.more().then(tidy);
   } catch (e) {
     console.error(e);
     say(e.message === 'offline' || !navigator.onLine ? 'The first start needs the internet. Check your connection and try again.' : 'The game could not load. Try again in a minute.');
@@ -215,7 +215,7 @@ $('old').onclick = () => start(true);
 
 async function tidy() {   // drop files of older versions, then fetch the music for playing offline
   if (!window.caches) return;
-  const store = await caches.open(STORE), keep = new Set([...V.pck, V.js, V.wasm, V.sounds, ...Object.values(V.music).map(m => m[0]), ...Object.values(V.home || {})]);
+  const store = await caches.open(STORE), keep = new Set([...V.pck, V.js, V.wasm, V.sounds, V.moves, ...Object.values(V.music).map(m => m[0]), ...Object.values(V.home || {})]);
   for (const k of await store.keys()) if (!keep.has(k.url.split('/').pop())) await store.delete(k);
   for (const m of Object.values(V.music)) await get(m[0]).catch(() => {});
   for (const h of new Set([holiday(V) || 'none', 'none'])) if (V.home && V.home[h]) await get(V.home[h]).catch(() => {});
@@ -264,7 +264,13 @@ $('ask').firstChild.onsubmit = e => {
 const Sound = window.aqSound = {
   ctx: null, bank: {}, raw: null, idx: {}, V: null, beds: {}, want: {}, vol: { music: 0, amb: 0 },
   load(buf, v) { this.raw = buf; this.idx = v.soundIndex; this.V = v; },
-  has(n) { return n in this.idx; },
+  async more() {   // the sounds of single attacks come after the start; until then the game plays the shared ones
+    for (let i = 0; i < 5 && this.V.moves; i++) {
+      try { this.raw2 = await get(this.V.moves); this.idx2 = this.V.moveIndex; return; } catch (e) { await new Promise(r => setTimeout(r, 15000)); }
+    }
+  },
+  idx2: {}, raw2: null,
+  has(n) { return n in this.idx || n in this.idx2; },
   wake() {   // sound may only start inside a tap
     if (!this.ctx) {
       if (!this.V) return;
@@ -275,11 +281,11 @@ const Sound = window.aqSound = {
     for (const k in this.want) this.bed(k, this.want[k]);
   },
   sfx(n, gain, pitch) {
-    const c = this.ctx, at = this.idx[n];
+    const c = this.ctx, at = this.idx[n] || this.idx2[n], raw = n in this.idx ? this.raw : this.raw2;
     if (!c || c.state !== 'running' || !at) return;
     const go = b => { const s = c.createBufferSource(), g = c.createGain(); s.buffer = b; s.playbackRate.value = pitch; g.gain.value = gain; s.connect(g).connect(c.destination); s.onended = () => { s.disconnect(); g.disconnect(); }; s.start(); };
     if (this.bank[n]) return go(this.bank[n]);
-    c.decodeAudioData(this.raw.slice(at[0], at[0] + at[1]), b => { this.bank[n] = b; go(b); }, () => {});
+    c.decodeAudioData(raw.slice(at[0], at[0] + at[1]), b => { this.bank[n] = b; go(b); }, () => {});
   },
   async bed(kind, name) {   // music and ambience: one looping track each, faded over
     this.want[kind] = name;
