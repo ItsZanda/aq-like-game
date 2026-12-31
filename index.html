@@ -276,6 +276,8 @@ const Sound = window.aqSound = {
       if (!this.V) return;
       try { if (navigator.audioSession) navigator.audioSession.type = 'ambient'; } catch (e) {}
       this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const l = this.out = this.ctx.createDynamicsCompressor();   // many blows at once stay clean
+      l.threshold.value = -4; l.knee.value = 3; l.ratio.value = 16; l.attack.value = .002; l.release.value = .12; l.connect(this.ctx.destination);
     }
     if (document.hidden) this.ctx.suspend(); else if (this.ctx.state !== 'running') this.ctx.resume().catch(() => {});
     for (const k in this.want) this.bed(k, this.want[k]);
@@ -283,7 +285,7 @@ const Sound = window.aqSound = {
   sfx(n, gain, pitch) {
     const c = this.ctx, at = this.idx[n] || this.idx2[n], raw = n in this.idx ? this.raw : this.raw2;
     if (!c || c.state !== 'running' || !at) return;
-    const go = b => { const s = c.createBufferSource(), g = c.createGain(); s.buffer = b; s.playbackRate.value = pitch; g.gain.value = gain; s.connect(g).connect(c.destination); s.onended = () => { s.disconnect(); g.disconnect(); }; s.start(); };
+    const go = b => { const s = c.createBufferSource(), g = c.createGain(); s.buffer = b; s.playbackRate.value = pitch; g.gain.value = gain; s.connect(g).connect(this.out); s.onended = () => { s.disconnect(); g.disconnect(); }; s.start(); };
     if (this.bank[n]) return go(this.bank[n]);
     c.decodeAudioData(raw.slice(at[0], at[0] + at[1]), b => { this.bank[n] = b; go(b); }, () => {});
   },
@@ -300,11 +302,11 @@ const Sound = window.aqSound = {
       if (this.beds[kind] !== mine) return;
       const s = mine.s = c.createBufferSource(), g = mine.g = c.createGain();
       s.buffer = b; s.loop = true; s.loopStart = .06; s.loopEnd = .06 + m[1];   // the file repeats its first moments at the end, so the loop has no gap
-      g.gain.value = 0; s.connect(g).connect(c.destination); s.start(0, .06);
+      g.gain.value = 0; s.connect(g).connect(this.out); s.start(0, .06);
       g.gain.setTargetAtTime(this.vol[kind], c.currentTime, .3);
     } catch (e) { if (this.beds[kind] === mine) delete this.beds[kind]; }
   },
-  volume(kind, v) { this.vol[kind] = v; const b = this.beds[kind]; if (b && b.g) b.g.gain.setTargetAtTime(v, this.ctx.currentTime, .1); }
+  volume(kind, v) { this.vol[kind] = v; const b = this.beds[kind]; if (b && b.g) b.g.gain.setTargetAtTime(v, this.ctx.currentTime, v < b.g.gain.value ? .015 : .15); }
 };
 for (const e of ['touchend', 'click', 'keydown']) addEventListener(e, () => Sound.wake(), { capture: true, passive: true });
 for (const e of ['gesturestart', 'dblclick', 'contextmenu']) addEventListener(e, x => x.preventDefault(), { passive: false });
